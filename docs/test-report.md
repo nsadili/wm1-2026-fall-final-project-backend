@@ -18,3 +18,7 @@ The first sandboxed test run returned spawn EPERM before running the tests. The 
 The suite covers simulated identities, private transactions, listing and availability validation, listing filters and pagination, review permissions, price and schedule snapshots, lifecycle restrictions, reset isolation and the three Bonus 1 flows. The concurrency test sent two requests to confirm two units each against capacity three. One returned 200 and one returned 409, and memory, disk and a new server instance agreed. Injected storage failure returned STORAGE_ERROR, preserved the previously committed state and allowed a retry. Startup rejected malformed JSON and dangling references.
 
 The live-server smoke script launches the production entry point on an ephemeral port for each scenario and checks health, metadata, browsing, protected profile access, OpenAPI, Swagger UI and local image delivery. It also checks the SkillSwap catalogue. Tests use temporary data directories and fixed operation clocks where timing is asserted. The checks exercise the listed workflows and representative errors.
+
+## Release archive verification
+
+The phase 9 candidate was created from the clean phase 8 commit using git archive. The ZIP entry list was checked for required sources, assets, lockfile, documentation and tests, and for exclusions including node_modules, runtime data, .env, Git metadata and temporary files. In a fresh extraction, npm ci --ignore-scripts installed 96 packages, npm test passed 25 of 25 tests, and node scripts/smoke.mjs passed for all three scenarios.
