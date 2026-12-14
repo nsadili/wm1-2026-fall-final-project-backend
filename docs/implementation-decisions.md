@@ -1,0 +1,13 @@
+# Implementation decisions
+
+- Calendar days use the configured timezone and default to Asia/Baku. Offset timestamps are normalized to UTC on writes. Timed availability uses half-open intervals. CampusShare dates are inclusive.
+- CampusShare collection is allowed during scheduled dates. Completion releases overdue inventory, which otherwise counts against future availability. commitmentConflict flags over-capacity against existing commitments. Period availableQuantity is the best future single-day capacity. The check endpoint evaluates the entire requested interval.
+- SkillSwap confirmation requires a strictly future slot. The provider starts within the slot and may record late completion. Public discovery checks provider availability. An identified consumer can check both schedules.
+- FoodRescue requests and confirmations close at window end. Readiness can be recorded before or during the window. Completion requires the window to have started and supports late administrative recording. Expiry and physical remaining stock are separate.
+- Pending, confirmed and in-progress transactions block archival and changes to referenced availability. Terminal references retain history. FoodRescue windows are deactivated on deletion, including unreferenced windows. Completed reservations also lock the window and quantity. Before bookings, a quantity edit updates the batch capacity in the same write.
+- PATCH merges attributes by key. Listing PATCH supports active and inactive status; DELETE archives permanently. Existing transactions on inactive listings can be resolved. Server-controlled fields and unknown input fields are rejected. Extension fields previously persisted are preserved.
+- SkillSwap listing duration is fixed while slots exist. Profiles must keep skills offered on non-archived listings. Exchange eligibility is checked at creation. Confirmation rechecks time, capacity and schedule conflicts.
+- CampusShare maxRentalDays selects listings supporting at least the requested duration. Date filters require both bounds. FoodRescue minDiscount is a whole percentage. pickupDate uses the configured timezone, while pickupFrom and pickupTo bound overlapping windows.
+- OpenAPI is maintained in docs/openapi.js and served as JSON. The seeds use a fixed pseudo-random generator and the local reference date. FoodRescue stock and locations are fictional teaching data.
+- A single server process owns each JSON file. Writes serialize validation and persistence. Stop the server before reset. Reads derive expired and overdue flags; providers record status changes explicitly.
+- Bonus 1 bookings are independent. Student clients handle partial results for bundles, cycles and pickup plans.
