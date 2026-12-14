@@ -1,0 +1,56 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { fixture } from '../support/fixture.js';
+
+test('FoodRescue locks discounts, exposes pickup plans and permanently consumes collected stock', async t => {
+  const f = await fixture(t, 'food-rescue');
+  const listing = await f.listing();
+  const period = await f.period(listing);
+  const path = '/listings/' + listing.id;
+  const second = await f.listing('c'), secondWindow = await f.period(second);
+  const a = await f.record(f.booking(listing, period, 'b', { quantity: 2 }), 201);
+  const b = await f.record(f.booking(listing, period, 'c', { quantity: 2 }), 201);
+  const other = await f.record(f.booking(second, secondWindow, 'b'), 201);
+  assert.equal(a.savings, 400);
+  await f.send('patch', path, 'a', { price: 150, attributes: { originalPrice: 400 } }).expect(200);
+  await f.send('patch', path, 'a', { quantity: 4 }).expect(409);
+  await f.transition(a, 'confirmed').expect(200);
+  await f.transition(other, 'confirmed').expect(200);
+  await f.transition(b, 'confirmed').expect(409);
+  const { data: plan } = (await f.send('get', '/transactions?status=confirmed&role=consumer', 'b').expect(200)).body;
+  assert.equal(plan.length, 2);
+  assert.equal(plan[0].listingSnapshot.pickupLocation, 'Bakery');
+  assert.equal(plan[0].listingSnapshot.startAt, plan[1].listingSnapshot.startAt);
+  await f.transition(a, 'cancelled', 'b').expect(200);
+  await f.transition(b, 'confirmed').expect(200);
+  await f.transition(b, 'in_progress').expect(200);
+  await f.transition(b, 'completed').expect(409);
+  f.setNow('2026-12-15T09:05:00Z');
+  const collected = await f.record(f.transition(b, 'completed'));
+  assert.equal(collected.savings, 400);
+  assert.equal(collected.listingSnapshot.originalPrice, 300);
+  assert.equal((await f.record(f.send('get', path))).availableQuantity, 1);
+  const pending = await f.record(f.booking(listing, period, 'b'), 201);
+  f.setNow('2026-12-15T10:00:00Z');
+  const expired = await f.record(f.send('get', path));
+  assert.equal(expired.availableQuantity, 1);
+  assert.equal(expired.expired, true);
+  assert.equal(expired.requestable, false);
+  await f.transition(pending, 'confirmed').expect(409);
+  await f.booking(listing, period).expect(409);
+  await f.send('patch', path, 'a', { quantity: 6 }).expect(409);
+  await f.send('patch', '/availability/' + period.id, 'a', { endAt: '2026-12-18T10:00:00Z' }).expect(409);
+  await f.transition(other, 'cancelled', 'b').expect(200);
+});
+
+test('FoodRescue batch remains tied to one window and filters overlapping pickups', async t => {
+  const f = await fixture(t, 'food-rescue');
+  const listing = await f.listing(), period = await f.period(listing);
+  const path = '/listings/' + listing.id + '/availability';
+  await f.send('post', path, 'a', { capacity: 3, startAt: period.startAt, endAt: period.endAt }).expect(409);
+  const matches = await f.send('get', '/listings?dietaryTag=vegetarian&minDiscount=66&pickupDate=2026-12-15&pickupFrom=2026-12-15T09:30:00Z').expect(200);
+  assert.equal(matches.body.pagination.totalItems, 1);
+  await f.send('delete', '/availability/' + period.id, 'a').expect(200);
+  const windows = await f.record(f.send('get', path));
+  assert.equal(windows[0].status, 'inactive');
+});
