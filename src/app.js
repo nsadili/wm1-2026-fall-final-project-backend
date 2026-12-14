@@ -1,5 +1,7 @@
 import { catalogRoutes } from './catalog.js';
 import { transactionRoutes } from './transactions.js';
+import { fileURLToPath } from 'node:url';
+import { generateSeed } from '../seeds/generate.js';
 import express from 'express';
 import cors from 'cors';
 import { join } from 'node:path';
@@ -17,11 +19,12 @@ export function identity(req, db, optional = false) {
 
 export async function createApp({ settings = config(), clock = () => new Date(), seed, save } = {}) {
   const { scenario, dataDir, origins, timezone } = settings;
-  const store = await openStore({ file: join(dataDir, scenario + '.json'), scenario, clock, seed, save });
+  const store = await openStore({ file: join(dataDir, scenario + '.json'), scenario, clock, seed: seed ?? ((key, time) => generateSeed(key, time, timezone)), save });
   const app = express();
   app.disable('x-powered-by');
   app.use(cors({ origin: origins, allowedHeaders: ['Content-Type', 'X-User-Id'] }));
   app.use(express.json());
+  app.use('/images', express.static(fileURLToPath(new URL('../public/images/', import.meta.url))));
   app.get('/api/health', (_req, res) => res.json({ status: 'ok' }));
   app.get('/api/meta', (_req, res) => res.json({
     scenario, applicationName: scenarios[scenario], currency: 'AZN', moneyScale: 100, timezone, schemaVersion: 1,
@@ -38,5 +41,6 @@ export async function createApp({ settings = config(), clock = () => new Date(),
   });
   return { app, store };
 }
+
 
 
