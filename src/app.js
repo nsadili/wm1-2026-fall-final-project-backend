@@ -1,4 +1,5 @@
 import { catalogRoutes } from './catalog.js';
+import { transactionRoutes } from './transactions.js';
 import express from 'express';
 import cors from 'cors';
 import { join } from 'node:path';
@@ -26,6 +27,7 @@ export async function createApp({ settings = config(), clock = () => new Date(),
     scenario, applicationName: scenarios[scenario], currency: 'AZN', moneyScale: 100, timezone, schemaVersion: 1,
   }));
   app.use('/api', catalogRoutes({ store, scenario, clock, timezone, identity }));
+  app.use('/api', transactionRoutes({ store, scenario, clock, timezone, identity }));
   app.use((_req, _res, next) => next(new ApiError(404, 'NOT_FOUND', 'Route not found.')));
   app.use((error, _req, res, _next) => {
     const problem = error instanceof ApiError ? error :
@@ -36,4 +38,5 @@ export async function createApp({ settings = config(), clock = () => new Date(),
   });
   return { app, store };
 }
+
 
