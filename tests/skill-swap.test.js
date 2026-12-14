@@ -48,3 +48,18 @@ test('SkillSwap enforces cross-role conflicts, expiry, arrangements and releases
   assert.equal(expired.body.error.code, 'AVAILABILITY_EXPIRED');
   await f.transition(exchange, 'withdrawn', 'c').expect(200);
 });
+
+test('inactive skill slots and elapsed start boundaries cannot accept new requests', async t => {
+  const f = await fixture(t, 'skill-swap');
+  const listing = await f.listing();
+  const period = await f.period(listing);
+  const path = '/availability/' + period.id;
+  await f.send('patch', path, 'a', { endAt: '2026-12-15T09:45:00Z' }).expect(422);
+  await f.send('patch', path, 'a', { status: 'inactive' }).expect(200);
+  const inactive = await f.booking(listing, period).expect(409);
+  assert.equal(inactive.body.error.code, 'AVAILABILITY_INACTIVE');
+  await f.send('patch', path, 'a', { status: 'active' }).expect(200);
+  f.setNow('2026-12-15T09:00:00Z');
+  const expired = await f.booking(listing, period).expect(409);
+  assert.equal(expired.body.error.code, 'AVAILABILITY_EXPIRED');
+});

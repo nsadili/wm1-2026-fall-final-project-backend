@@ -13,9 +13,15 @@ export function catalogRoutes({ store, scenario, clock, timezone, identity }) {
       res.status(method === 'post' ? 201 : 200).json(result?.pagination ? result : { data: result });
     } catch (error) { next(error); }
   });
+  const publicAttributes = {
+    'campus-share': ['universityAffiliation', 'communityMembership', 'collectionLocation'],
+    'skill-swap': ['offeredSkillIds', 'desiredSkillIds', 'learningInterests'],
+    'food-rescue': ['businessName', 'businessAddress', 'businessType', 'openingHours'],
+  }[scenario];
   const profile = user => {
-    const { id, name, avatarUrl, roles, bio, location, attributes, createdAt, updatedAt } = user;
-    return { id, name, avatarUrl, roles, bio, location, attributes, createdAt, updatedAt };
+    const { id, name, avatarUrl, roles, bio, location, attributes = {}, createdAt, updatedAt } = user;
+    return { id, name, avatarUrl, roles, bio, location, createdAt, updatedAt,
+      attributes: Object.fromEntries(publicAttributes.filter(key => Object.hasOwn(attributes, key)).map(key => [key, attributes[key]])) };
   };
   const owner = (req, db, listing) => {
     if (identity(req, db).id !== listing.providerId) forbidden();
@@ -156,4 +162,3 @@ export function catalogRoutes({ store, scenario, clock, timezone, identity }) {
   }, true);
   return router;
 }
-

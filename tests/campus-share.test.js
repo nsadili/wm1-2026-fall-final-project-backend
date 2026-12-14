@@ -68,3 +68,46 @@ test('CampusShare bundle requests have independent outcomes and cancellations re
   assert.equal(next.totalPrice, 600);
   await f.transition(next, 'rejected').expect(200);
 });
+
+test('overdue rentals can conflict with future commitments, then release units on return', async t => {
+  const f = await fixture(t);
+  const row = await f.listing(), period = await f.period(row);
+  const early = await f.record(f.booking(row, period, 'b', { quantity: 3 }), 201);
+  const future = await f.record(f.booking(row, period, 'c', { quantity: 3,
+    requestDetails: { startDate: '2026-12-17', endDate: '2026-12-17' } }), 201);
+  await f.transition(early, 'confirmed').expect(200);
+  await f.transition(future, 'confirmed').expect(200);
+  f.setNow('2026-12-15T06:00:00Z');
+  await f.transition(early, 'in_progress').expect(200);
+  f.setNow('2026-12-16T06:00:00Z');
+  const path = '/listings/' + row.id + '/availability';
+  const [view] = await f.record(f.send('get', path));
+  assert.equal(view.commitmentConflict, true);
+  assert.equal(view.availableQuantity, 0);
+  assert.equal((await f.record(f.send('get', '/transactions/' + future.id, 'c'))).status, 'confirmed');
+  const check = path + '/check?quantity=3&startDate=2026-12-18&endDate=2026-12-18';
+  assert.equal((await f.record(f.send('get', check))).available, false);
+  await f.transition(early, 'completed').expect(200);
+  assert.equal((await f.record(f.send('get', check))).available, true);
+});
+
+test('status transition matrix rejects unsupported paths and wrong actors', async t => {
+  const f = await fixture(t);
+  const listing = await f.listing(), period = await f.period(listing);
+  let txn = await f.record(f.booking(listing, period), 201);
+  for (const status of ['pending', 'in_progress', 'cancelled', 'completed']) await f.transition(txn, status).expect(409);
+  await f.transition(txn, 'rejected', 'b').expect(403);
+  await f.transition(txn, 'withdrawn', 'a').expect(403);
+  await f.transition(txn, 'confirmed', 'c').expect(403);
+  txn = await f.record(f.transition(txn, 'confirmed'));
+  for (const status of ['pending', 'confirmed', 'rejected', 'withdrawn', 'completed']) await f.transition(txn, status).expect(409);
+  await f.transition(txn, 'in_progress', 'b').expect(403);
+  f.setNow('2026-12-15T06:00:00Z');
+  txn = await f.record(f.transition(txn, 'in_progress'));
+  for (const status of ['pending', 'confirmed', 'rejected', 'withdrawn', 'in_progress', 'cancelled']) await f.transition(txn, status).expect(409);
+  await f.transition(txn, 'completed', 'b').expect(403);
+  txn = await f.record(f.transition(txn, 'completed'));
+  for (const status of ['pending', 'confirmed', 'rejected', 'withdrawn', 'in_progress', 'cancelled', 'completed']) {
+    await f.transition(txn, status).expect(409);
+  }
+});

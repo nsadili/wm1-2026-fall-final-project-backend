@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { get, ref, id, forbidden, conflict, invalid, required, fields, optionalText, product, integer,
-  statuses, query, queryInt, pageRules, oneOf, string, timeMs, todayAt, paginate, committed, fail } from './domain.js';
+  statuses, query, queryInt, pageRules, oneOf, string, timeMs, todayAt, paginate, fail } from './domain.js';
 import { checkAvailability } from './availability.js';
 import { policies } from './policies.js';
 
@@ -64,7 +64,7 @@ export function transactionRoutes({ store, scenario, clock, timezone, identity }
     const period = ref(db.availability.filter(value => value.listingId === listing.id), body.availabilityId, 'availabilityId');
     required(integer(body.quantity, 1), 'quantity');
     optionalText(body.consumerNote, 'consumerNote');
-    const details = body.requestDetails ?? (scenario === 'food-rescue' ? {} : undefined);
+    const details = body.requestDetails === undefined && scenario === 'food-rescue' ? {} : body.requestDetails;
     const pricing = policy.request(listing, period, details, consumer, db, body.quantity);
     const at = now.toISOString();
     const row = {

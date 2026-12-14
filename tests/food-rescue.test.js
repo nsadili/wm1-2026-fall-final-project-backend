@@ -54,3 +54,19 @@ test('FoodRescue batch remains tied to one window and filters overlapping pickup
   const windows = await f.record(f.send('get', path));
   assert.equal(windows[0].status, 'inactive');
 });
+
+test('FoodRescue can record late collection and maintains sold-out stock', async t => {
+  const f = await fixture(t, 'food-rescue');
+  const row = await f.listing(), period = await f.period(row);
+  let txn = await f.record(f.booking(row, period, 'b', { quantity: 3 }), 201);
+  await f.transition(txn, 'confirmed').expect(200);
+  assert.equal((await f.record(f.send('get', '/listings/' + row.id))).availableQuantity, 0);
+  await f.booking(row, period, 'c').expect(409);
+  txn = await f.record(f.transition(txn, 'in_progress'));
+  f.setNow('2026-12-15T10:05:00Z');
+  assert.equal((await f.record(f.send('get', '/transactions/' + txn.id, 'b'))).overdue, true);
+  await f.transition(txn, 'completed').expect(200);
+  const listing = await f.record(f.send('get', '/listings/' + row.id));
+  assert.equal(listing.availableQuantity, 0);
+  assert.equal(listing.expired, true);
+});
